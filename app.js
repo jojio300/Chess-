@@ -1,11 +1,15 @@
 import { Chess } from "./chess-core.js";
 
 const PIECES = {
-  wk: "♔", wq: "♕", wr: "♖", wb: "♗", wn: "♘", wp: "♙",
-  bk: "♚", bq: "♛", br: "♜", bb: "♝", bn: "♞", bp: "♟"
+  k: '<path d="M30 5h4v7h7v4h-7v6h-4v-6h-7v-4h7z"/><path d="M20 26c0-5 5-8 12-8s12 3 12 8l-4 14H24z"/><path d="M24 39h16l5 10H19z"/><path d="M15 50h34v5H15zM12 57h40v4H12z"/><path class="piece-detail" d="M25 29c1-4 3-6 7-6s6 2 7 6M28 34h8"/>',
+  q: '<path d="M13 21l10 8 9-16 9 16 10-8-4 24H17z"/><circle cx="13" cy="17" r="4"/><circle cx="32" cy="10" r="4"/><circle cx="51" cy="17" r="4"/><path d="M18 47h28l4 6H14zM12 55h40v6H12z"/><path class="piece-detail" d="M23 34h18M22 40h20"/>',
+  r: '<path d="M16 10h8v8h5v-8h7v8h5v-8h8v15H16z"/><path d="M20 26h24l-3 20H23z"/><path d="M19 46h26v6H19zM14 54h36v7H14z"/><path class="piece-detail" d="M24 31h16M25 37h14"/>',
+  b: '<path d="M32 8c-8 0-13 6-13 13 0 6 4 9 7 12l-7 14h26l-7-14c3-3 7-6 7-12 0-7-5-13-13-13z"/><path d="M19 46h26v6H19zM14 54h36v7H14z"/><path class="piece-detail" d="M37 15L27 29M24 37h16M26 42h12"/>',
+  n: '<path d="M17 49c2-7 2-12 0-18-2-8 2-16 10-21l7 7 7-5 10 10-5 8c-1 6 3 12 6 19z"/><path d="M15 49h39v6H15zM11 56h45v5H11z"/><circle class="piece-eye" cx="39" cy="22" r="2"/><path class="piece-detail" d="M27 27c5 2 9 6 12 11M20 44h27"/>',
+  p: '<circle cx="32" cy="16" r="8"/><path d="M25 26c0-4 3-7 7-7s7 3 7 7l-2 9 8 11H19l8-11z"/><path d="M19 45h26v7H19zM14 54h36v7H14z"/><path class="piece-detail" d="M27 31h10M25 39h14"/>'
 };
 const PIECE_NAMES = { p: "pion", n: "cavalier", b: "fou", r: "tour", q: "dame", k: "roi" };
-const STARTING_COUNTS = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+const PUBLIC_LOBBY_ID = "echequierpubliclobbyjojio300";
 const game = new Chess();
 const board = document.querySelector("#board");
 const $ = (selector) => document.querySelector(selector);
@@ -21,6 +25,9 @@ let playerColor = "w";
 let timerStartedAt = Date.now();
 let elapsedBefore = 0;
 let lastFeedback = "";
+let matchmakingActive = false;
+let matchmakingTimer = null;
+let pendingMatchConnection = null;
 
 function squareAt(row, col) {
   const file = flipped ? 7 - col : col;
@@ -60,7 +67,7 @@ function renderBoard() {
       if (piece) {
         const glyph = document.createElement("span");
         glyph.className = `piece ${piece.color === "w" ? "white" : "black"}`;
-        glyph.textContent = PIECES[`${piece.color}${piece.type}`];
+        glyph.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true">${PIECES[piece.type]}</svg>`;
         element.append(glyph);
       }
       if (col === 0 || row === 7) {
@@ -95,8 +102,16 @@ function handleSquare(square) {
     return;
   }
   const piece = game.get(square);
+  if (networkMode !== "local" && piece && piece.color !== playerColor) {
+    setFeedback(`Vous jouez les ${playerColor === "w" ? "blancs" : "noirs"} : vous ne pouvez pas déplacer cette pièce.`, "warning");
+    return;
+  }
   if (selectedSquare && legalTargets.includes(square)) {
     makeMove(selectedSquare, square);
+    return;
+  }
+  if (selectedSquare && piece && piece.color !== game.turn()) {
+    setFeedback("C’est une pièce adverse : vous ne pouvez pas la déplacer. Sélectionnez une pièce de votre couleur.", "warning");
     return;
   }
   if (piece && piece.color === game.turn()) {
@@ -156,6 +171,12 @@ async function makeMove(from, to, promotion) {
       });
       moveOptions.promotion = choice;
     }
+  }
+  if (!canMove() || game.get(from)?.color !== game.turn()) {
+    clearSelection();
+    setFeedback("Le tour a changé : ce coup n’a pas été joué.", "warning");
+    renderBoard();
+    return;
   }
   let move;
   try {
@@ -233,7 +254,13 @@ function renderCaptured() {
   for (const color of ["w", "b"]) {
     const enemy = color === "w" ? "b" : "w";
     const pieces = taken[color].sort((a, b) => "pnbrq".indexOf(a) - "pnbrq".indexOf(b));
-    $(`#captured-${color === "w" ? "black" : "white"}`).textContent = pieces.map((type) => PIECES[`${enemy}${type}`]).join("");
+    const container = $(`#captured-${color === "w" ? "black" : "white"}`);
+    container.replaceChildren(...pieces.map((type) => {
+      const piece = document.createElement("span");
+      piece.className = `captured-piece ${enemy === "w" ? "white" : "black"}`;
+      piece.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true">${PIECES[type]}</svg>`;
+      return piece;
+    }));
   }
 }
 
@@ -269,13 +296,13 @@ function sendMessage(message) {
   connection.send(message);
 }
 
-function handleNetworkMessage(message) {
+function handleNetworkMessage(message, remoteColor) {
   if (!message || typeof message !== "object") return;
-  if (message.type === "sync" && networkMode === "guest") {
-    if (typeof message.fen !== "string") return;
-    try { game.load(message.fen); } catch { setFeedback("Position reçue invalide.", "warning"); return; }
-    render();
-  } else if (message.type === "move" && typeof message.from === "string" && typeof message.to === "string") {
+  if (message.type === "move" && typeof message.from === "string" && typeof message.to === "string") {
+    if (game.isGameOver() || game.turn() !== remoteColor) {
+      setFeedback("Coup refusé : ce n’est pas le tour de votre adversaire.", "warning");
+      return;
+    }
     try {
       const move = game.move({ from: message.from, to: message.to, ...(message.promotion ? { promotion: message.promotion } : {}) });
       if (move) {
@@ -292,6 +319,11 @@ function handleNetworkMessage(message) {
 }
 
 function closePeer() {
+  matchmakingActive = false;
+  if (matchmakingTimer) clearInterval(matchmakingTimer);
+  matchmakingTimer = null;
+  if (pendingMatchConnection) pendingMatchConnection.close();
+  pendingMatchConnection = null;
   if (connection) connection.close();
   if (peer) peer.destroy();
   connection = null;
@@ -336,7 +368,7 @@ async function createRoom() {
     $("#connection-message").textContent = "Partagez ce code avec votre adversaire.";
     $("#create-room").disabled = false;
     peer.on("connection", (conn) => {
-      if (connection?.open) { conn.close(); return; }
+      if (connection) { conn.close(); return; }
       connection = conn;
       attachConnection(conn, true);
     });
@@ -358,6 +390,7 @@ async function joinRoom() {
     return;
   }
   closePeer();
+  resetGame(false);
   networkMode = "connecting";
   $("#connection-message").textContent = "Connexion à la partie…";
   try {
@@ -379,28 +412,193 @@ async function joinRoom() {
 }
 
 function attachConnection(conn, isHost) {
-  conn.on("open", () => {
+  const remoteColor = isHost ? "b" : "w";
+  let opened = false;
+  const onOpen = () => {
+    if (opened) return;
+    opened = true;
     configureOnline(isHost ? "w" : "b", isHost);
     elapsedBefore = 0;
     timerStartedAt = Date.now();
     $("#connection-message").textContent = "Connexion établie ! Bonne partie.";
     $("#room-share").hidden = true;
-    if (isHost) conn.send({ type: "sync", fen: game.fen() });
-    else $("#mode-pill").textContent = "En ligne";
     render();
-  });
-  conn.on("data", handleNetworkMessage);
+  };
+  conn.on("open", onOpen);
+  if (conn.open) onOpen();
+  conn.on("data", (message) => handleNetworkMessage(message, remoteColor));
   conn.on("close", () => {
+    if (connection !== conn) return;
     $("#connection-message").textContent = "Votre adversaire s’est déconnecté.";
     connection = null;
+    networkMode = "disconnected";
   });
   conn.on("error", () => {
-    $("#connection-message").textContent = "La connexion directe a rencontré une erreur.";
+    if (connection === conn) $("#connection-message").textContent = "La connexion directe a rencontré une erreur.";
   });
 }
 
+function stopMatchmaking(message) {
+  matchmakingActive = false;
+  if (matchmakingTimer) clearInterval(matchmakingTimer);
+  matchmakingTimer = null;
+  if (pendingMatchConnection) pendingMatchConnection.close();
+  pendingMatchConnection = null;
+  if (peer) peer.destroy();
+  peer = null;
+  connection = null;
+  networkMode = "local";
+  $("#find-opponent").disabled = false;
+  $("#find-opponent").innerHTML = '<span aria-hidden="true">♞</span> Trouver un adversaire';
+  $("#connection-message").textContent = message;
+}
+
+function reserveMatchConnection(conn, isHost) {
+  if (!matchmakingActive || pendingMatchConnection || connection) {
+    conn.close();
+    return;
+  }
+  pendingMatchConnection = conn;
+  let acknowledged = false;
+  const timeout = setTimeout(() => {
+    if (pendingMatchConnection !== conn) return;
+    pendingMatchConnection = null;
+    conn.close();
+    $("#connection-message").textContent = "Recherche d’un autre adversaire…";
+  }, 10000);
+  let acceptSent = false;
+
+  const clearPending = () => {
+    clearTimeout(timeout);
+    if (pendingMatchConnection === conn) pendingMatchConnection = null;
+  };
+
+  const onOpen = () => {
+    if (acceptSent) return;
+    acceptSent = true;
+    if (!matchmakingActive || pendingMatchConnection !== conn) {
+      conn.close();
+      return;
+    }
+    conn.send({ type: "matchmaking-accept" });
+  };
+  conn.on("open", onOpen);
+  if (conn.open) onOpen();
+  conn.on("data", (message) => {
+    if (message?.type !== "matchmaking-accept" || acknowledged) return;
+    acknowledged = true;
+    clearPending();
+    matchmakingActive = false;
+    if (matchmakingTimer) clearInterval(matchmakingTimer);
+    matchmakingTimer = null;
+    connection = conn;
+    $("#find-opponent").disabled = false;
+    $("#find-opponent").innerHTML = '<span aria-hidden="true">♞</span> Trouver un autre adversaire';
+    $("#room-share").hidden = true;
+    $("#connection-message").textContent = "Adversaire trouvé ! Bonne partie.";
+    attachConnection(conn, isHost);
+  });
+  conn.on("close", () => {
+    clearPending();
+    if (matchmakingActive) {
+      $("#connection-message").textContent = "Recherche d’un autre adversaire…";
+    }
+  });
+  conn.on("error", () => {
+    clearPending();
+    if (matchmakingActive) $("#connection-message").textContent = "Recherche d’un autre adversaire…";
+  });
+}
+
+function setQueueStatus(message) {
+  $("#connection-message").textContent = message;
+  $("#find-opponent").disabled = false;
+  $("#find-opponent").innerHTML = '<span aria-hidden="true">×</span> Annuler la recherche';
+}
+
+function connectToPublicLobby(Peer) {
+  if (!matchmakingActive) return;
+  const guestPeer = new Peer();
+  peer = guestPeer;
+  guestPeer.on("open", () => {
+    if (!matchmakingActive || peer !== guestPeer) return;
+    setQueueStatus("Recherche d’un adversaire… Tu seras connecté dès qu’une place se libère.");
+    const tryConnect = () => {
+      if (!matchmakingActive || peer !== guestPeer || pendingMatchConnection || connection) return;
+      try {
+        reserveMatchConnection(guestPeer.connect(PUBLIC_LOBBY_ID, { reliable: true }), false);
+      } catch {
+        $("#connection-message").textContent = "Recherche d’un adversaire…";
+      }
+    };
+    tryConnect();
+    matchmakingTimer = setInterval(tryConnect, 2500);
+  });
+  guestPeer.on("error", (error) => {
+    if (!matchmakingActive || peer !== guestPeer) return;
+    if (error.type === "peer-unavailable") {
+      if (matchmakingTimer) clearInterval(matchmakingTimer);
+      matchmakingTimer = setTimeout(() => {
+        if (peer !== guestPeer || !matchmakingActive) return;
+        guestPeer.destroy();
+        peer = null;
+        claimPublicLobby(Peer);
+      }, 1200);
+      return;
+    }
+    stopMatchmaking("Connexion au salon public impossible. Vérifie ta connexion internet.");
+  });
+}
+
+function claimPublicLobby(Peer) {
+  if (!matchmakingActive) return;
+  setQueueStatus("Recherche d’un adversaire…");
+  const lobbyPeer = new Peer(PUBLIC_LOBBY_ID);
+  peer = lobbyPeer;
+  lobbyPeer.on("open", () => {
+    if (!matchmakingActive || peer !== lobbyPeer) return;
+    setQueueStatus("Salon public prêt. En attente d’un adversaire…");
+    lobbyPeer.on("connection", (conn) => reserveMatchConnection(conn, true));
+  });
+  lobbyPeer.on("error", (error) => {
+    if (!matchmakingActive || peer !== lobbyPeer) return;
+    if (error.type === "unavailable-id") {
+      lobbyPeer.destroy();
+      peer = null;
+      connectToPublicLobby(Peer);
+      return;
+    }
+    stopMatchmaking("Impossible de rejoindre le salon PeerJS public. Vérifie ta connexion internet.");
+  });
+}
+
+async function findOpponent() {
+  closePeer();
+  resetGame(false);
+  networkMode = "connecting";
+  matchmakingActive = true;
+  $("#find-opponent").disabled = true;
+  $("#find-opponent").innerHTML = '<span aria-hidden="true">…</span> Recherche en cours';
+  $("#connection-message").textContent = "Connexion au salon public PeerJS…";
+  $("#room-share").hidden = true;
+  try {
+    const Peer = await loadPeer();
+    claimPublicLobby(Peer);
+  } catch {
+    stopMatchmaking("Impossible de charger PeerJS. Vérifie ta connexion internet.");
+  }
+}
+
+function cancelMatchmaking() {
+  closePeer();
+  networkMode = "local";
+  $("#find-opponent").disabled = false;
+  $("#find-opponent").innerHTML = '<span aria-hidden="true">♞</span> Trouver un adversaire';
+  $("#connection-message").textContent = "Recherche annulée.";
+}
+
 function resetGame(sendRestart = true) {
-  if (sendRestart && networkMode !== "local") sendMessage({ type: "restart" });
+  if (sendRestart && networkMode !== "local" && connection?.open) sendMessage({ type: "restart" });
   game.reset();
   clearSelection();
   lastMove = null;
@@ -424,6 +622,10 @@ function undoMove() {
 $("#flip-board").addEventListener("click", () => { flipped = !flipped; renderBoard(); });
 $("#undo-move").addEventListener("click", undoMove);
 $("#new-game").addEventListener("click", () => resetGame());
+$("#find-opponent").addEventListener("click", () => {
+  if (matchmakingActive) cancelMatchmaking();
+  else findOpponent();
+});
 $("#create-room").addEventListener("click", createRoom);
 $("#join-room").addEventListener("click", joinRoom);
 $("#room-id").addEventListener("keydown", (event) => { if (event.key === "Enter") joinRoom(); });

@@ -38,7 +38,15 @@ button { color: inherit; }
 .player-info span { color: var(--muted); font-size: 11px; }
 .turn-indicator { width: 7px; height: 7px; margin-left: 1px; border-radius: 50%; background: transparent; }
 .turn-indicator.active { background: var(--accent); box-shadow: 0 0 9px #d3a96c80; }
-.captured { margin-left: auto; color: #c9c4ba; font-size: 19px; letter-spacing: -7px; min-height: 23px; padding-right: 7px; }
+.captured { margin-left: auto; display: flex; align-items: center; min-height: 23px; padding-right: 7px; }
+.captured-piece { width: 18px; height: 20px; margin-left: -3px; }
+.captured-piece:first-child { margin-left: 0; }
+.captured-piece svg { width: 100%; height: 100%; }
+.captured-piece svg path:not(.piece-detail), .captured-piece svg circle:not(.piece-eye) { fill: currentColor; stroke: var(--piece-outline); stroke-width: 1.5; stroke-linejoin: round; }
+.captured-piece svg .piece-detail { fill: none; stroke: var(--piece-detail); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.captured-piece svg .piece-eye { fill: var(--piece-outline); }
+.captured-piece.white { color: #f3ead4; --piece-outline: #665b48; --piece-detail: #a89573; }
+.captured-piece.black { color: #34443d; --piece-outline: #17231e; --piece-detail: #77887b; }
 .board-frame { width: var(--board-size); max-width: calc(100% - 24px); aspect-ratio: 1; position: relative; margin-left: 24px; padding: 0; box-shadow: 0 22px 65px #0005, 0 0 0 7px #202a32; border-radius: 3px; }
 .board { width: 100%; height: 100%; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); overflow: hidden; border-radius: 2px; }
 .square { position: relative; display: grid; place-items: center; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -47,9 +55,13 @@ button { color: inherit; }
 .square.last-move { background-image: linear-gradient(#e9cf7160, #e9cf7160); }
 .square.selected { background-image: linear-gradient(#e9bd527d, #e9bd527d); }
 .square:focus-visible { z-index: 3; outline: 3px solid #e8bf79; outline-offset: -4px; }
-.piece { z-index: 1; line-height: 1; font-family: "DejaVu Sans", "Arial Unicode MS", serif; font-size: clamp(32px, 5.2vw, 62px); user-select: none; transition: transform .12s ease; filter: drop-shadow(0 2px 1px #0004); }
-.piece.white { color: #fffdf6; text-shadow: -1px -1px 0 #515048, 1px -1px 0 #515048, -1px 1px 0 #515048, 1px 1px 0 #515048, 0 3px 2px #0008; }
-.piece.black { color: #29312d; text-shadow: 0 1px 0 #e1ddce88, 0 3px 2px #0007; }
+.piece { z-index: 1; width: 87%; height: 87%; user-select: none; transition: transform .12s ease; filter: drop-shadow(0 2px 2px #0005); }
+.piece svg { width: 100%; height: 100%; overflow: visible; }
+.piece svg path:not(.piece-detail), .piece svg circle:not(.piece-eye) { fill: currentColor; stroke: var(--piece-outline); stroke-width: 1.5; stroke-linejoin: round; }
+.piece svg .piece-detail { fill: none; stroke: var(--piece-detail); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.piece svg .piece-eye { fill: var(--piece-outline); }
+.piece.white { color: #f3ead4; --piece-outline: #665b48; --piece-detail: #a89573; }
+.piece.black { color: #34443d; --piece-outline: #17231e; --piece-detail: #77887b; }
 .square:hover .piece { transform: scale(1.07); }
 .legal-dot { position: absolute; z-index: 2; width: 23%; aspect-ratio: 1; border-radius: 50%; background: #24352e52; }
 .square:has(.legal-dot):hover .legal-dot { background: #24352e85; }
@@ -90,6 +102,10 @@ h1 { margin: 0; font: 600 26px/1.2 "Playfair Display", Georgia, serif; letter-sp
 .join-row input::placeholder { color: #73808b; }
 .secondary-button { padding: 0 13px; border: 1px solid #394754; background: #202b36; }
 .secondary-button:hover { background: #2a3946; }
+.create-room-button { width: 100%; margin-top: 12px; }
+.invite-options { margin-top: 12px; }
+.invite-options summary { width: fit-content; color: #aeb8c1; font-size: 10px; cursor: pointer; }
+.invite-options summary:hover { color: var(--accent-bright); }
 .room-share { padding: 10px 0 0; color: var(--muted); font-size: 10px; }
 .room-share > div { display: flex; justify-content: space-between; align-items: center; margin-top: 3px; }
 .room-share code { color: var(--accent-bright); font-size: 13px; letter-spacing: 1px; }
@@ -143,7 +159,6 @@ footer span { margin-left: 4px; color: var(--accent); }
   .board-frame { margin-left: 20px; max-width: calc(100% - 20px); }
   .board-controls { margin-left: 20px; max-width: calc(100% - 20px); }
   .rank-labels { left: -17px; }
-  .piece { font-size: clamp(30px, 10vw, 56px); }
 }
 @media (max-width: 380px) {
   .app-shell { padding: 0 12px; }

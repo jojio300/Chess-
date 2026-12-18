@@ -61,14 +61,18 @@
           </div>
 
           <section class="section-block">
-            <div class="section-title"><h2>Jouer avec un ami</h2><span class="online-label"><span class="live-dot"></span> EN LIGNE</span></div>
-            <p class="section-copy">Une connexion directe entre navigateurs, sans compte ni serveur à installer.</p>
-            <button class="primary-button" id="create-room" type="button"><span aria-hidden="true">＋</span> Créer une partie</button>
-            <div class="join-row"><input id="room-id" type="text" autocomplete="off" placeholder="Code de la partie" aria-label="Code de la partie"><button class="secondary-button" id="join-room" type="button">Rejoindre</button></div>
-            <div class="room-share" id="room-share" hidden>
-              <span>Votre code</span><div><code id="room-code"></code><button class="text-button" id="copy-room" type="button">Copier</button></div>
-            </div>
+            <div class="section-title"><h2>Jouer en ligne</h2><span class="online-label"><span class="live-dot"></span> EN LIGNE</span></div>
+            <p class="section-copy">Trouve automatiquement un adversaire, sans compte ni code. Salon public gratuit : une partie à la fois.</p>
+            <button class="primary-button" id="find-opponent" type="button"><span aria-hidden="true">♞</span> Trouver un adversaire</button>
             <p class="connection-message" id="connection-message" aria-live="polite"></p>
+            <details class="invite-options">
+              <summary>Inviter un ami avec un code</summary>
+              <button class="secondary-button create-room-button" id="create-room" type="button">Créer une partie privée</button>
+              <div class="join-row"><input id="room-id" type="text" autocomplete="off" placeholder="Code de la partie" aria-label="Code de la partie"><button class="secondary-button" id="join-room" type="button">Rejoindre</button></div>
+              <div class="room-share" id="room-share" hidden>
+                <span>Votre code</span><div><code id="room-code"></code><button class="text-button" id="copy-room" type="button">Copier</button></div>
+              </div>
+            </details>
           </section>
 
           <section class="section-block moves-section">
