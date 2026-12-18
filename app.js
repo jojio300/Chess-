@@ -309,6 +309,14 @@ function render() {
   $("#undo-move").disabled = game.history().length === 0 || networkMode !== "local";
   $("#new-game").disabled = networkMode === "spectator" || networkMode === "spectator-connecting";
   updateChatControls();
+  if (networkMode === "host" || networkMode === "guest") {
+    const finished = game.isGameOver();
+    $("#find-opponent").disabled = !finished;
+    updateMatchmakingButton(
+      finished ? "Chercher une autre partie" : "Partie en cours",
+      finished ? "Nouvelle recherche sans code" : "Termine cette partie avant d’en relancer une."
+    );
+  }
 }
 
 function sendMessage(message) {
@@ -481,6 +489,16 @@ function configureOnline(color, isHost) {
   $("#watch-live").disabled = true;
 }
 
+function updateMatchmakingButton(title, subtitle, searching = false) {
+  const button = $("#find-opponent");
+  button.querySelector(".action-copy strong").textContent = title;
+  button.querySelector(".action-copy small").textContent = subtitle;
+  button.querySelector(".action-icon").textContent = searching ? "↻" : "♞";
+  button.querySelector(".action-arrow").textContent = searching ? "×" : "→";
+  button.classList.toggle("searching", searching);
+  button.setAttribute("aria-label", `${title}. ${subtitle}`);
+}
+
 async function loadPeer() {
   if (!PeerJS) ({ default: PeerJS } = await import("https://esm.sh/peerjs@1.5.5"));
   return PeerJS;
@@ -574,6 +592,8 @@ function attachConnection(conn, isHost) {
     $("#connection-message").textContent = "Votre adversaire s’est déconnecté.";
     connection = null;
     networkMode = "disconnected";
+    $("#find-opponent").disabled = false;
+    updateMatchmakingButton("Trouver un adversaire", "Jumelage automatique");
     if (isHost) {
       for (const spectator of publicSpectators.keys()) spectator.close();
       publicSpectators.clear();
@@ -611,7 +631,7 @@ function stopMatchmaking(message) {
   connection = null;
   networkMode = "local";
   $("#find-opponent").disabled = false;
-  $("#find-opponent").innerHTML = '<span aria-hidden="true">♞</span> Trouver un adversaire';
+  updateMatchmakingButton("Trouver un adversaire", "Jumelage automatique");
   $("#new-game").disabled = false;
   $("#connection-message").textContent = message;
 }
@@ -656,7 +676,7 @@ function reserveMatchConnection(conn, isHost) {
     matchmakingTimer = null;
     connection = conn;
     $("#find-opponent").disabled = false;
-    $("#find-opponent").innerHTML = '<span aria-hidden="true">♞</span> Trouver un autre adversaire';
+    updateMatchmakingButton("Trouver un autre adversaire", "Lancer une nouvelle partie publique");
     $("#room-share").hidden = true;
     $("#connection-message").textContent = "Adversaire trouvé ! Bonne partie.";
     attachConnection(conn, isHost);
@@ -853,7 +873,7 @@ async function watchPublicGame() {
 function setQueueStatus(message) {
   $("#connection-message").textContent = message;
   $("#find-opponent").disabled = false;
-  $("#find-opponent").innerHTML = '<span aria-hidden="true">×</span> Annuler la recherche';
+  updateMatchmakingButton("Annuler la recherche", "Quitter la file d’attente", true);
 }
 
 function connectToPublicLobby(Peer) {
@@ -925,7 +945,7 @@ async function findOpponent() {
   matchmakingActive = true;
   $("#new-game").disabled = false;
   $("#find-opponent").disabled = true;
-  $("#find-opponent").innerHTML = '<span aria-hidden="true">…</span> Recherche en cours';
+  updateMatchmakingButton("Connexion au salon", "Préparation de la recherche", true);
   $("#connection-message").textContent = "Connexion au salon public PeerJS…";
   $("#room-share").hidden = true;
   try {
@@ -941,7 +961,7 @@ function cancelMatchmaking() {
   closePeer();
   networkMode = "local";
   $("#find-opponent").disabled = false;
-  $("#find-opponent").innerHTML = '<span aria-hidden="true">♞</span> Trouver un adversaire';
+  updateMatchmakingButton("Trouver un adversaire", "Jumelage automatique");
   $("#new-game").disabled = false;
   $("#connection-message").textContent = "Recherche annulée.";
 }

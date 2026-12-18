@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#111a24">
-    <meta name="description" content="Jouez aux échecs en local ou avec un ami, sans serveur à héberger.">
+    <meta name="description" content="Jouez aux échecs sans compte, cherchez un adversaire automatiquement ou regardez une partie publique en direct.">
     <title>Échiquier — Les échecs, simplement</title>
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="style.css">
@@ -60,12 +60,23 @@
             <div><strong id="status-title">Les blancs commencent</strong><p id="status-message">Sélectionnez une pièce pour voir ses déplacements possibles.</p></div>
           </div>
 
-          <section class="section-block">
-            <div class="section-title"><h2>Jouer en ligne</h2><span class="online-label"><span class="live-dot"></span> EN LIGNE</span></div>
-            <p class="section-copy">Trouve un adversaire ou regarde la partie publique en cours. Les coups et le chat sont visibles par tous ; une seule partie publique à la fois.</p>
-            <button class="primary-button" id="find-opponent" type="button"><span aria-hidden="true">♞</span> Trouver un adversaire</button>
-            <button class="secondary-button watch-button" id="watch-live" type="button"><span aria-hidden="true">◉</span> Regarder la partie publique</button>
+          <section class="section-block online-section">
+            <div class="section-title"><h2>Parties en ligne</h2><span class="online-label"><span class="live-dot"></span> SANS COMPTE</span></div>
+            <p class="section-copy">Lance la recherche pour jouer contre quelqu’un, ou rejoins la partie publique comme spectateur. Aucun code à saisir.</p>
+            <div class="online-actions">
+              <button class="primary-button matchmaking-button" id="find-opponent" type="button">
+                <span class="action-icon" aria-hidden="true">♞</span>
+                <span class="action-copy"><strong>Trouver un adversaire</strong><small>Jumelage automatique</small></span>
+                <span class="action-arrow" aria-hidden="true">→</span>
+              </button>
+              <button class="secondary-button watch-button" id="watch-live" type="button">
+                <span class="action-icon" aria-hidden="true">◉</span>
+                <span class="action-copy"><strong>Regarder en direct</strong><small>Partie publique, sans code</small></span>
+                <span class="action-arrow" aria-hidden="true">→</span>
+              </button>
+            </div>
             <p class="connection-message" id="connection-message" aria-live="polite"></p>
+            <p class="lobby-note">Une seule partie publique à la fois ; les joueurs en attente sont jumelés automatiquement.</p>
             <details class="invite-options">
               <summary>Inviter un ami avec un code</summary>
               <button class="secondary-button create-room-button" id="create-room" type="button">Créer une partie privée</button>
