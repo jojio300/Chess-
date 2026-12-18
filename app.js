@@ -28,6 +28,14 @@ let lastFeedback = "";
 let matchmakingActive = false;
 let matchmakingTimer = null;
 let pendingMatchConnection = null;
+let connectionAttempt = 0;
+let publicMatch = false;
+const publicSpectators = new Map();
+const chatRateLimits = new WeakMap();
+const MAX_CHAT_MESSAGES = 100;
+const MAX_CHAT_LENGTH = 300;
+const MAX_SPECTATORS = 50;
+const chatHistory = [];
 
 function squareAt(row, col) {
   const file = flipped ? 7 - col : col;
@@ -90,11 +98,16 @@ function renderBoard() {
 
 function canMove() {
   if (game.isGameOver()) return false;
+  if (networkMode === "spectator") return false;
   if (networkMode === "local") return true;
   return game.turn() === playerColor && connection?.open;
 }
 
 function handleSquare(square) {
+  if (networkMode === "spectator" || networkMode === "spectator-connecting") {
+    setFeedback("Mode spectateur : tu peux suivre les coups et discuter, mais pas déplacer les pièces.", "info");
+    return;
+  }
   if (!canMove()) {
     setFeedback(networkMode !== "local" && game.turn() !== playerColor
       ? "C’est au tour de votre adversaire."
@@ -191,7 +204,11 @@ async function makeMove(from, to, promotion) {
   lastMove = [move.from, move.to];
   clearSelection();
   lastFeedback = "";
-  if (networkMode !== "local") sendMessage({ type: "move", from, to, promotion: move.promotion });
+  if (networkMode !== "local") {
+    const message = { type: "move", from, to, promotion: move.promotion };
+    sendMessage(message);
+    if (networkMode === "host") broadcastToSpectators(message);
+  }
   render();
 }
 
@@ -286,6 +303,8 @@ function render() {
   $("#white-turn").classList.toggle("active", game.turn() === "w" && !game.isGameOver());
   $("#black-turn").classList.toggle("active", game.turn() === "b" && !game.isGameOver());
   $("#undo-move").disabled = game.history().length === 0 || networkMode !== "local";
+  $("#new-game").disabled = networkMode === "spectator" || networkMode === "spectator-connecting";
+  updateChatControls();
 }
 
 function sendMessage(message) {
@@ -296,7 +315,108 @@ function sendMessage(message) {
   connection.send(message);
 }
 
-function handleNetworkMessage(message, remoteColor) {
+function clearChat() {
+  chatHistory.length = 0;
+  const log = $("#chat-log");
+  log.replaceChildren();
+  const empty = document.createElement("p");
+  empty.className = "chat-empty";
+  empty.textContent = "Les messages s’afficheront ici.";
+  log.append(empty);
+}
+
+function updateChatControls() {
+  const active = ["host", "guest", "spectator"].includes(networkMode) && Boolean(connection?.open);
+  $("#chat-input").disabled = !active;
+  $("#chat-send").disabled = !active;
+  $("#chat-hint").textContent = active
+    ? publicMatch ? "Chat public : évite de partager des informations personnelles." : "Chat privé, visible uniquement par les joueurs."
+    : "Le chat s’active en ligne ; les messages du salon public sont visibles par tous.";
+}
+
+function setSpectatorCount(count) {
+  const safeCount = Math.max(0, Math.min(999, count));
+  $("#spectator-count").textContent = `${safeCount} spectateur${safeCount === 1 ? "" : "s"}`;
+}
+
+function appendChatMessage(message, isLocal = false) {
+  if (!message || typeof message.text !== "string") return;
+  const authorName = typeof message.author === "string" ? message.author.slice(0, 40) : "Joueur";
+  const safeText = message.text.slice(0, MAX_CHAT_LENGTH);
+  const parsedDate = Number.isFinite(message.time) ? new Date(message.time) : new Date();
+  const date = Number.isFinite(parsedDate.getTime()) ? parsedDate : new Date();
+  const safeMessage = { author: authorName, text: safeText, time: date.getTime() };
+  chatHistory.push(safeMessage);
+  if (chatHistory.length > MAX_CHAT_MESSAGES) chatHistory.shift();
+  const log = $("#chat-log");
+  log.querySelector(".chat-empty")?.remove();
+  const item = document.createElement("article");
+  item.className = `chat-message${isLocal ? " local" : ""}`;
+  const heading = document.createElement("div");
+  heading.className = "chat-message-heading";
+  const author = document.createElement("strong");
+  author.textContent = authorName;
+  const time = document.createElement("time");
+  time.dateTime = date.toISOString();
+  time.textContent = date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  heading.append(author, time);
+  const text = document.createElement("p");
+  text.textContent = safeText;
+  item.append(heading, text);
+  log.append(item);
+  while (log.children.length > MAX_CHAT_MESSAGES) log.firstElementChild.remove();
+  log.scrollTop = log.scrollHeight;
+}
+
+function broadcastToSpectators(message) {
+  for (const [spectator] of publicSpectators) {
+    if (spectator.open) spectator.send(message);
+  }
+}
+
+function updateSpectatorCount() {
+  const count = publicSpectators.size;
+  setSpectatorCount(count);
+  const message = { type: "spectator-count", count };
+  if (networkMode === "host" && connection?.open) connection.send(message);
+  broadcastToSpectators(message);
+}
+
+function broadcastChat(message) {
+  const packet = { type: "chat", chat: message };
+  if (networkMode === "host" && connection?.open) connection.send(packet);
+  broadcastToSpectators(packet);
+}
+
+function receiveChat(rawText, author, sourceConnection) {
+  if (typeof rawText !== "string" || !sourceConnection) return;
+  const text = rawText.trim().slice(0, MAX_CHAT_LENGTH);
+  if (!text) return;
+  const now = Date.now();
+  const lastMessageAt = chatRateLimits.get(sourceConnection) || 0;
+  if (now - lastMessageAt < 700) return;
+  chatRateLimits.set(sourceConnection, now);
+  const message = { author, text, time: now };
+  appendChatMessage(message);
+  if (networkMode === "host") broadcastChat(message);
+}
+
+function handleChatSubmit(event) {
+  event.preventDefault();
+  const input = $("#chat-input");
+  const text = input.value.trim().slice(0, MAX_CHAT_LENGTH);
+  if (!text || !connection?.open) return;
+  if (networkMode === "host") {
+    const message = { author: "Blancs", text, time: Date.now() };
+    appendChatMessage(message, true);
+    broadcastChat(message);
+  } else {
+    connection.send({ type: "chat", text });
+  }
+  input.value = "";
+}
+
+function handleNetworkMessage(message, remoteColor, sourceConnection) {
   if (!message || typeof message !== "object") return;
   if (message.type === "move" && typeof message.from === "string" && typeof message.to === "string") {
     if (game.isGameOver() || game.turn() !== remoteColor) {
@@ -309,21 +429,36 @@ function handleNetworkMessage(message, remoteColor) {
         lastMove = [move.from, move.to];
         clearSelection();
         render();
+        if (networkMode === "host") broadcastToSpectators({ type: "move", from: move.from, to: move.to, promotion: move.promotion });
       }
     } catch {
       setFeedback("Le coup reçu n’est pas légal. La connexion peut être désynchronisée.", "warning");
     }
+  } else if (message.type === "chat") {
+    if (message.chat && typeof message.chat.text === "string") {
+      appendChatMessage(message.chat);
+    } else if (typeof message.text === "string" && networkMode === "host") {
+      receiveChat(message.text, remoteColor === "w" ? "Blancs" : "Noirs", sourceConnection);
+    }
+  } else if (message.type === "spectator-count" && Number.isInteger(message.count)) {
+    setSpectatorCount(message.count);
   } else if (message.type === "restart") {
     resetGame(false);
+    if (networkMode === "host") broadcastToSpectators({ type: "restart" });
   }
 }
 
 function closePeer() {
+  connectionAttempt += 1;
   matchmakingActive = false;
+  publicMatch = false;
   if (matchmakingTimer) clearInterval(matchmakingTimer);
   matchmakingTimer = null;
   if (pendingMatchConnection) pendingMatchConnection.close();
   pendingMatchConnection = null;
+  for (const spectator of publicSpectators.keys()) spectator.close();
+  publicSpectators.clear();
+  setSpectatorCount(0);
   if (connection) connection.close();
   if (peer) peer.destroy();
   connection = null;
@@ -339,6 +474,7 @@ function configureOnline(color, isHost) {
   $("#player-caption").textContent = "En ligne";
   $("#opponent-caption").textContent = "En ligne";
   $("#undo-move").disabled = true;
+  $("#watch-live").disabled = true;
 }
 
 async function loadPeer() {
@@ -349,6 +485,7 @@ async function loadPeer() {
 async function createRoom() {
   closePeer();
   resetGame(false);
+  clearChat();
   networkMode = "connecting";
   $("#connection-message").textContent = "Connexion au service PeerJS…";
   $("#create-room").disabled = true;
@@ -391,6 +528,7 @@ async function joinRoom() {
   }
   closePeer();
   resetGame(false);
+  clearChat();
   networkMode = "connecting";
   $("#connection-message").textContent = "Connexion à la partie…";
   try {
@@ -426,12 +564,31 @@ function attachConnection(conn, isHost) {
   };
   conn.on("open", onOpen);
   if (conn.open) onOpen();
-  conn.on("data", (message) => handleNetworkMessage(message, remoteColor));
+  conn.on("data", (message) => handleNetworkMessage(message, remoteColor, conn));
   conn.on("close", () => {
     if (connection !== conn) return;
     $("#connection-message").textContent = "Votre adversaire s’est déconnecté.";
     connection = null;
     networkMode = "disconnected";
+    if (isHost) {
+      for (const spectator of publicSpectators.keys()) spectator.close();
+      publicSpectators.clear();
+      setSpectatorCount(0);
+    }
+    if (isHost && publicMatch && peer?.id === PUBLIC_LOBBY_ID) {
+      game.reset();
+      clearSelection();
+      lastMove = null;
+      clearChat();
+      matchmakingActive = true;
+      networkMode = "connecting";
+      setQueueStatus("Le salon public est prêt pour le prochain joueur.");
+      render();
+      return;
+    }
+    $("#watch-live").disabled = false;
+    $("#new-game").disabled = false;
+    updateChatControls();
   });
   conn.on("error", () => {
     if (connection === conn) $("#connection-message").textContent = "La connexion directe a rencontré une erreur.";
@@ -440,6 +597,7 @@ function attachConnection(conn, isHost) {
 
 function stopMatchmaking(message) {
   matchmakingActive = false;
+  publicMatch = false;
   if (matchmakingTimer) clearInterval(matchmakingTimer);
   matchmakingTimer = null;
   if (pendingMatchConnection) pendingMatchConnection.close();
@@ -450,6 +608,7 @@ function stopMatchmaking(message) {
   networkMode = "local";
   $("#find-opponent").disabled = false;
   $("#find-opponent").innerHTML = '<span aria-hidden="true">♞</span> Trouver un adversaire';
+  $("#new-game").disabled = false;
   $("#connection-message").textContent = message;
 }
 
@@ -510,6 +669,183 @@ function reserveMatchConnection(conn, isHost) {
   });
 }
 
+function acceptPublicSpectator(conn) {
+  let opened = false;
+  const onOpen = () => {
+    if (opened) return;
+    opened = true;
+    if (networkMode !== "host" || !connection?.open) {
+      conn.send({ type: "no-live-game" });
+      setTimeout(() => conn.close(), 100);
+      return;
+    }
+    if (publicSpectators.size >= MAX_SPECTATORS) {
+      conn.send({ type: "spectators-full" });
+      setTimeout(() => conn.close(), 100);
+      return;
+    }
+    const spectatorName = `Spectateur ${String(conn.peer || "").slice(-4)}`;
+    publicSpectators.set(conn, spectatorName);
+    conn.send({
+      type: "snapshot",
+      moves: game.history({ verbose: true }).map(({ from, to, promotion }) => ({ from, to, ...(promotion ? { promotion } : {}) })),
+      chat: chatHistory.slice(-30)
+    });
+    updateSpectatorCount();
+    conn.on("data", (message) => {
+      if (message?.type === "chat") receiveChat(message.text, spectatorName, conn);
+    });
+    conn.on("close", () => {
+      if (!publicSpectators.delete(conn)) return;
+      updateSpectatorCount();
+    });
+    conn.on("error", () => {
+      if (!publicSpectators.delete(conn)) return;
+      updateSpectatorCount();
+    });
+  };
+  conn.on("open", onOpen);
+  if (conn.open) onOpen();
+}
+
+function handleSpectatorMessage(message) {
+  if (!message || typeof message !== "object") return;
+  if (message.type === "no-live-game") {
+    closePeer();
+    networkMode = "local";
+    $("#watch-live").disabled = false;
+    $("#new-game").disabled = false;
+    $("#connection-message").textContent = "Aucune partie publique en cours pour le moment.";
+    updateChatControls();
+  } else if (message.type === "spectators-full") {
+    closePeer();
+    networkMode = "local";
+    $("#watch-live").disabled = false;
+    $("#connection-message").textContent = "La partie a atteint sa limite de spectateurs.";
+    updateChatControls();
+  } else if (message.type === "snapshot" && Array.isArray(message.moves) && message.moves.length <= 2048) {
+    try {
+      clearChat();
+      game.reset();
+      for (const move of message.moves) {
+        if (!move || typeof move.from !== "string" || typeof move.to !== "string") throw new Error("Invalid move");
+        game.move({ from: move.from, to: move.to, ...(move.promotion ? { promotion: move.promotion } : {}) });
+      }
+      if (Array.isArray(message.chat)) {
+        for (const message of message.chat.slice(-30)) appendChatMessage(message);
+      }
+      const last = game.history({ verbose: true }).at(-1);
+      lastMove = last ? [last.from, last.to] : null;
+      clearSelection();
+      networkMode = "spectator";
+      $("#mode-pill").textContent = "Spectateur";
+      $("#player-name").textContent = "Blancs";
+      $("#opponent-name").textContent = "Noirs";
+      $("#player-caption").textContent = "En direct";
+      $("#opponent-caption").textContent = "En direct";
+      $("#watch-live").disabled = true;
+      $("#connection-message").textContent = "Tu regardes la partie publique en direct.";
+      render();
+      $("#status-title").textContent = "Partie en direct";
+      setFeedback("Tu es spectateur : les coups et le chat sont visibles en direct.", "info");
+    } catch {
+      setFeedback("Impossible de charger la position de la partie publique.", "warning");
+    }
+  } else if (message.type === "move") {
+    if (game.isGameOver()) return;
+    try {
+      const move = game.move({ from: message.from, to: message.to, ...(message.promotion ? { promotion: message.promotion } : {}) });
+      if (move) {
+        lastMove = [move.from, move.to];
+        clearSelection();
+        render();
+        $("#status-title").textContent = "Partie en direct";
+      }
+    } catch {
+      setFeedback("Le flux de coups est désynchronisé. Reconnecte-toi au salon.", "warning");
+    }
+  } else if (message.type === "restart") {
+    game.reset();
+    clearSelection();
+    lastMove = null;
+    render();
+    $("#status-title").textContent = "Nouvelle partie en direct";
+  } else if (message.type === "chat" && message.chat) {
+    appendChatMessage(message.chat);
+  } else if (message.type === "spectator-count" && Number.isInteger(message.count)) {
+    setSpectatorCount(message.count);
+  }
+}
+
+function attachSpectatorConnection(conn) {
+  connection = conn;
+  networkMode = "spectator-connecting";
+  $("#connection-message").textContent = "Connexion à la partie publique…";
+  conn.on("data", handleSpectatorMessage);
+  conn.on("open", () => {
+    if (connection === conn) $("#connection-message").textContent = "En attente des informations de la partie…";
+  });
+  conn.on("close", () => {
+    if (connection !== conn) return;
+    connection = null;
+    networkMode = "disconnected";
+    $("#watch-live").disabled = false;
+    $("#new-game").disabled = false;
+    $("#connection-message").textContent = "La diffusion de la partie est terminée.";
+    updateChatControls();
+  });
+  conn.on("error", () => {
+    if (connection === conn) $("#connection-message").textContent = "La connexion au flux public a échoué.";
+  });
+}
+
+async function watchPublicGame() {
+  closePeer();
+  const requestId = connectionAttempt;
+  publicMatch = true;
+  clearChat();
+  networkMode = "spectator-connecting";
+  $("#watch-live").disabled = true;
+  $("#connection-message").textContent = "Recherche de la partie publique…";
+  try {
+    const Peer = await loadPeer();
+    if (requestId !== connectionAttempt) return;
+    const spectatorPeer = new Peer();
+    peer = spectatorPeer;
+    spectatorPeer.on("open", () => {
+      if (requestId !== connectionAttempt || peer !== spectatorPeer) return;
+      const conn = spectatorPeer.connect(PUBLIC_LOBBY_ID, { reliable: true, metadata: { role: "spectator" } });
+      attachSpectatorConnection(conn);
+    });
+    spectatorPeer.on("error", (error) => {
+      if (requestId !== connectionAttempt || peer !== spectatorPeer) return;
+      if (error.type !== "peer-unavailable") {
+        closePeer();
+        networkMode = "local";
+        $("#watch-live").disabled = false;
+        $("#new-game").disabled = false;
+        $("#connection-message").textContent = "Impossible de joindre le salon public.";
+        updateChatControls();
+        return;
+      }
+      closePeer();
+      networkMode = "local";
+      $("#watch-live").disabled = false;
+      $("#connection-message").textContent = "Aucune partie publique en cours pour le moment.";
+      updateChatControls();
+    });
+  } catch {
+    if (requestId === connectionAttempt) {
+      networkMode = "local";
+      publicMatch = false;
+      $("#watch-live").disabled = false;
+      $("#new-game").disabled = false;
+      $("#connection-message").textContent = "Impossible de charger PeerJS. Vérifie ta connexion internet.";
+      updateChatControls();
+    }
+  }
+}
+
 function setQueueStatus(message) {
   $("#connection-message").textContent = message;
   $("#find-opponent").disabled = false;
@@ -558,7 +894,10 @@ function claimPublicLobby(Peer) {
   lobbyPeer.on("open", () => {
     if (!matchmakingActive || peer !== lobbyPeer) return;
     setQueueStatus("Salon public prêt. En attente d’un adversaire…");
-    lobbyPeer.on("connection", (conn) => reserveMatchConnection(conn, true));
+    lobbyPeer.on("connection", (conn) => {
+      if (conn.metadata?.role === "spectator") acceptPublicSpectator(conn);
+      else reserveMatchConnection(conn, true);
+    });
   });
   lobbyPeer.on("error", (error) => {
     if (!matchmakingActive || peer !== lobbyPeer) return;
@@ -574,18 +913,23 @@ function claimPublicLobby(Peer) {
 
 async function findOpponent() {
   closePeer();
+  const requestId = connectionAttempt;
+  publicMatch = true;
   resetGame(false);
+  clearChat();
   networkMode = "connecting";
   matchmakingActive = true;
+  $("#new-game").disabled = false;
   $("#find-opponent").disabled = true;
   $("#find-opponent").innerHTML = '<span aria-hidden="true">…</span> Recherche en cours';
   $("#connection-message").textContent = "Connexion au salon public PeerJS…";
   $("#room-share").hidden = true;
   try {
     const Peer = await loadPeer();
+    if (requestId !== connectionAttempt) return;
     claimPublicLobby(Peer);
   } catch {
-    stopMatchmaking("Impossible de charger PeerJS. Vérifie ta connexion internet.");
+    if (requestId === connectionAttempt) stopMatchmaking("Impossible de charger PeerJS. Vérifie ta connexion internet.");
   }
 }
 
@@ -594,11 +938,13 @@ function cancelMatchmaking() {
   networkMode = "local";
   $("#find-opponent").disabled = false;
   $("#find-opponent").innerHTML = '<span aria-hidden="true">♞</span> Trouver un adversaire';
+  $("#new-game").disabled = false;
   $("#connection-message").textContent = "Recherche annulée.";
 }
 
 function resetGame(sendRestart = true) {
   if (sendRestart && networkMode !== "local" && connection?.open) sendMessage({ type: "restart" });
+  if (sendRestart && networkMode === "host") broadcastToSpectators({ type: "restart" });
   game.reset();
   clearSelection();
   lastMove = null;
@@ -626,8 +972,10 @@ $("#find-opponent").addEventListener("click", () => {
   if (matchmakingActive) cancelMatchmaking();
   else findOpponent();
 });
+$("#watch-live").addEventListener("click", watchPublicGame);
 $("#create-room").addEventListener("click", createRoom);
 $("#join-room").addEventListener("click", joinRoom);
+$("#chat-form").addEventListener("submit", handleChatSubmit);
 $("#room-id").addEventListener("keydown", (event) => { if (event.key === "Enter") joinRoom(); });
 $("#copy-room").addEventListener("click", async () => {
   try {

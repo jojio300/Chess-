@@ -62,8 +62,9 @@
 
           <section class="section-block">
             <div class="section-title"><h2>Jouer en ligne</h2><span class="online-label"><span class="live-dot"></span> EN LIGNE</span></div>
-            <p class="section-copy">Trouve automatiquement un adversaire, sans compte ni code. Salon public gratuit : une partie à la fois.</p>
+            <p class="section-copy">Trouve un adversaire ou regarde la partie publique en cours. Les coups et le chat sont visibles par tous ; une seule partie publique à la fois.</p>
             <button class="primary-button" id="find-opponent" type="button"><span aria-hidden="true">♞</span> Trouver un adversaire</button>
+            <button class="secondary-button watch-button" id="watch-live" type="button"><span aria-hidden="true">◉</span> Regarder la partie publique</button>
             <p class="connection-message" id="connection-message" aria-live="polite"></p>
             <details class="invite-options">
               <summary>Inviter un ami avec un code</summary>
@@ -78,6 +79,16 @@
           <section class="section-block moves-section">
             <div class="section-title"><h2>Coups joués</h2><button class="text-button" id="copy-pgn" type="button">Copier PGN</button></div>
             <div class="move-list" id="move-list"><p class="empty-state">Les coups apparaîtront ici.</p></div>
+          </section>
+
+          <section class="section-block chat-section">
+            <div class="section-title"><h2>Chat en direct</h2><span class="spectator-count" id="spectator-count">0 spectateur</span></div>
+            <div class="chat-log" id="chat-log" role="log" aria-live="polite" aria-label="Messages de la partie"><p class="chat-empty">Les messages s’afficheront ici.</p></div>
+            <form class="chat-form" id="chat-form">
+              <input id="chat-input" type="text" maxlength="300" autocomplete="off" placeholder="Connecte-toi pour discuter…" aria-label="Message de chat" disabled>
+              <button id="chat-send" type="submit" aria-label="Envoyer le message" disabled>↑</button>
+            </form>
+            <p class="chat-hint" id="chat-hint">Messages publics : évite de partager des informations personnelles.</p>
           </section>
 
           <section class="section-block summary-section">
