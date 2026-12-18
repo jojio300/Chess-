@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111a24">
+    <meta name="description" content="Jouez aux échecs en local ou avec un ami, sans serveur à héberger.">
+    <title>Échiquier — Les échecs, simplement</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Échiquier, accueil">
+          <span class="brand-mark" aria-hidden="true">♞</span>
+          <span>échiquier<span class="brand-period">.</span></span>
+        </a>
+        <div class="topbar-note"><span class="live-dot"></span> Aucune inscription nécessaire</div>
+      </header>
+
+      <section class="layout" aria-label="Jeu d’échecs">
+        <section class="play-column">
+          <div class="player-card opponent-card">
+            <div class="avatar avatar-dark" aria-hidden="true">♚</div>
+            <div class="player-info"><strong id="opponent-name">Noirs</strong><span id="opponent-caption">Joueur local</span></div>
+            <span class="turn-indicator" id="black-turn" aria-label="Au tour des noirs"></span>
+            <span class="captured" id="captured-black" aria-label="Pièces noires capturées"></span>
+          </div>
+
+          <div class="board-frame">
+            <div class="rank-labels" aria-hidden="true"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div>
+            <div id="board" class="board" role="grid" aria-label="Échiquier"></div>
+            <div class="file-labels" aria-hidden="true"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div>
+          </div>
+
+          <div class="player-card player-card-bottom">
+            <div class="avatar avatar-light" aria-hidden="true">♔</div>
+            <div class="player-info"><strong id="player-name">Blancs</strong><span id="player-caption">Joueur local</span></div>
+            <span class="turn-indicator" id="white-turn" aria-label="Au tour des blancs"></span>
+            <span class="captured" id="captured-white" aria-label="Pièces blanches capturées"></span>
+          </div>
+
+          <div class="board-controls">
+            <button class="icon-button" id="flip-board" type="button" aria-label="Retourner l’échiquier" title="Retourner l’échiquier">↻</button>
+            <div class="move-count" id="move-count">Coup 1</div>
+            <button class="icon-button" id="undo-move" type="button" aria-label="Annuler le dernier coup" title="Annuler le dernier coup">↶</button>
+          </div>
+        </section>
+
+        <aside class="side-panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">VOTRE PARTIE</p><h1>À vous de jouer<span class="heading-dot">.</span></h1></div>
+            <span class="mode-pill" id="mode-pill">Local</span>
+          </div>
+
+          <div class="status-card" id="status-card" aria-live="polite">
+            <span class="status-icon" id="status-icon" aria-hidden="true">♟</span>
+            <div><strong id="status-title">Les blancs commencent</strong><p id="status-message">Sélectionnez une pièce pour voir ses déplacements possibles.</p></div>
+          </div>
+
+          <section class="section-block">
+            <div class="section-title"><h2>Jouer avec un ami</h2><span class="online-label"><span class="live-dot"></span> EN LIGNE</span></div>
+            <p class="section-copy">Une connexion directe entre navigateurs, sans compte ni serveur à installer.</p>
+            <button class="primary-button" id="create-room" type="button"><span aria-hidden="true">＋</span> Créer une partie</button>
+            <div class="join-row"><input id="room-id" type="text" autocomplete="off" placeholder="Code de la partie" aria-label="Code de la partie"><button class="secondary-button" id="join-room" type="button">Rejoindre</button></div>
+            <div class="room-share" id="room-share" hidden>
+              <span>Votre code</span><div><code id="room-code"></code><button class="text-button" id="copy-room" type="button">Copier</button></div>
+            </div>
+            <p class="connection-message" id="connection-message" aria-live="polite"></p>
+          </section>
+
+          <section class="section-block moves-section">
+            <div class="section-title"><h2>Coups joués</h2><button class="text-button" id="copy-pgn" type="button">Copier PGN</button></div>
+            <div class="move-list" id="move-list"><p class="empty-state">Les coups apparaîtront ici.</p></div>
+          </section>
+
+          <section class="section-block summary-section">
+            <div class="section-title"><h2>Bilan de la partie</h2><span class="summary-icon" aria-hidden="true">↗</span></div>
+            <div class="summary-grid">
+              <div><span>Durée</span><strong id="summary-duration">00:00</strong></div>
+              <div><span>Coups</span><strong id="summary-moves">0</strong></div>
+              <div class="summary-result"><span>Résultat</span><strong id="summary-result">En cours</strong></div>
+            </div>
+            <button class="new-game-button" id="new-game" type="button">Nouvelle partie <span aria-hidden="true">↗</span></button>
+          </section>
+          <p class="privacy-note"><span aria-hidden="true">♙</span> Pas de compte. Pas de serveur de jeu à héberger.</p>
+        </aside>
+      </section>
+      <footer>Un jeu indépendant, pour le plaisir de jouer. <span>♞</span></footer>
+    </main>
+
+    <dialog id="promotion-dialog" class="promotion-dialog">
+      <form method="dialog">
+        <p class="eyebrow">PROMOTION</p><h2>Choisissez votre pièce</h2>
+        <div class="promotion-options">
+          <button type="submit" value="q" aria-label="Dame">♛</button>
+          <button type="submit" value="r" aria-label="Tour">♜</button>
+          <button type="submit" value="b" aria-label="Fou">♝</button>
+          <button type="submit" value="n" aria-label="Cavalier">♞</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>
