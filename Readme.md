@@ -1,0 +1,1 @@
+Fait moi un site d’échecs sans rien héberger en utilisant PeerJS et avec un bon plateau de bonne pièces dit si le pion peut se déplacer ici si il peut pas si il faut d’abords déplacer le roi et je veux des bilan de parties, le jeu d’échecs le plus complet 
