@@ -1,13 +1,6 @@
 import { Chess } from "./chess-core.js";
 
-const PIECES = {
-  k: '<path d="M30 5h4v7h7v4h-7v6h-4v-6h-7v-4h7z"/><path d="M20 26c0-5 5-8 12-8s12 3 12 8l-4 14H24z"/><path d="M24 39h16l5 10H19z"/><path d="M15 50h34v5H15zM12 57h40v4H12z"/><path class="piece-detail" d="M25 29c1-4 3-6 7-6s6 2 7 6M28 34h8"/>',
-  q: '<path d="M13 21l10 8 9-16 9 16 10-8-4 24H17z"/><circle cx="13" cy="17" r="4"/><circle cx="32" cy="10" r="4"/><circle cx="51" cy="17" r="4"/><path d="M18 47h28l4 6H14zM12 55h40v6H12z"/><path class="piece-detail" d="M23 34h18M22 40h20"/>',
-  r: '<path d="M16 10h8v8h5v-8h7v8h5v-8h8v15H16z"/><path d="M20 26h24l-3 20H23z"/><path d="M19 46h26v6H19zM14 54h36v7H14z"/><path class="piece-detail" d="M24 31h16M25 37h14"/>',
-  b: '<path d="M32 8c-8 0-13 6-13 13 0 6 4 9 7 12l-7 14h26l-7-14c3-3 7-6 7-12 0-7-5-13-13-13z"/><path d="M19 46h26v6H19zM14 54h36v7H14z"/><path class="piece-detail" d="M37 15L27 29M24 37h16M26 42h12"/>',
-  n: '<path d="M17 49c2-7 2-12 0-18-2-8 2-16 10-21l7 7 7-5 10 10-5 8c-1 6 3 12 6 19z"/><path d="M15 49h39v6H15zM11 56h45v5H11z"/><circle class="piece-eye" cx="39" cy="22" r="2"/><path class="piece-detail" d="M27 27c5 2 9 6 12 11M20 44h27"/>',
-  p: '<circle cx="32" cy="16" r="8"/><path d="M25 26c0-4 3-7 7-7s7 3 7 7l-2 9 8 11H19l8-11z"/><path d="M19 45h26v7H19zM14 54h36v7H14z"/><path class="piece-detail" d="M27 31h10M25 39h14"/>'
-};
+const PIECE_FILES = { p: "P", n: "N", b: "B", r: "R", q: "Q", k: "K" };
 const PIECE_NAMES = { p: "pion", n: "cavalier", b: "fou", r: "tour", q: "dame", k: "roi" };
 const PUBLIC_LOBBY_ID = "echequierpubliclobbyjojio300";
 const game = new Chess();
@@ -43,6 +36,14 @@ function squareAt(row, col) {
   return `${String.fromCharCode(97 + file)}${rank}`;
 }
 
+function createPieceImage(type, color) {
+  const image = document.createElement("img");
+  image.src = `assets/pieces/cburnett/${color}${PIECE_FILES[type]}.svg`;
+  image.alt = "";
+  image.draggable = false;
+  return image;
+}
+
 function renderBoard() {
   board.replaceChildren();
   const position = game.board().flat();
@@ -75,7 +76,7 @@ function renderBoard() {
       if (piece) {
         const glyph = document.createElement("span");
         glyph.className = `piece ${piece.color === "w" ? "white" : "black"}`;
-        glyph.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true">${PIECES[piece.type]}</svg>`;
+        glyph.append(createPieceImage(piece.type, piece.color));
         element.append(glyph);
       }
       if (col === 0 || row === 7) {
@@ -178,6 +179,9 @@ async function makeMove(from, to, promotion) {
     const movingPiece = game.get(from);
     if (movingPiece?.type === "p" && (to.endsWith("8") || to.endsWith("1"))) {
       const dialog = $("#promotion-dialog");
+      dialog.querySelectorAll(".promotion-options button").forEach((button) => {
+        button.replaceChildren(createPieceImage(button.value, movingPiece.color));
+      });
       dialog.showModal();
       const choice = await new Promise((resolve) => {
         dialog.addEventListener("close", () => resolve(dialog.returnValue || "q"), { once: true });
@@ -275,7 +279,7 @@ function renderCaptured() {
     container.replaceChildren(...pieces.map((type) => {
       const piece = document.createElement("span");
       piece.className = `captured-piece ${enemy === "w" ? "white" : "black"}`;
-      piece.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true">${PIECES[type]}</svg>`;
+      piece.append(createPieceImage(type, enemy));
       return piece;
     }));
   }

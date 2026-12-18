@@ -1,28 +1,39 @@
-# Échiquier
+# ♟ Échiquier
 
-Un jeu d’échecs statique en français, jouable sur le même appareil ou à distance entre deux navigateurs. Aucun compte, backend ou serveur de jeu personnel à installer.
+Un jeu d’échecs élégant et gratuit : jouez sur le même appareil, défiez un adversaire en ligne ou regardez une partie publique en direct.
 
-## Hébergement GitHub Pages
+<p align="center">
+  <a href="https://jojio300.github.io/Chess-/"><strong>Jouer à Échiquier →</strong></a>
+</p>
 
-Après activation, le site sera disponible sur [GitHub Pages](https://jojio300.github.io/Chess-/) et se redéploiera à chaque mise à jour de `main`. Pour l’activer, ouvrez **Settings → Pages** sur GitHub et choisissez **GitHub Actions** comme source de déploiement. Ensuite, lancez **Deploy to GitHub Pages** depuis l’onglet **Actions** (ou poussez un changement sur `main`).
+## En bref
 
-## Lancer le jeu
+- **Les règles** : coups légaux, échec et mat, pat, roque, prise en passant, promotion et nulles.
+- **Les conseils** : cases possibles et explications quand un coup est interdit ou que le roi doit être protégé.
+- **Le jeu en ligne** : matchmaking PeerJS sans compte ni code, ou invitation privée par code.
+- **Le direct** : regardez la partie publique, suivez les coups et échangez dans le chat.
+- **Le bilan** : historique en notation algébrique, pièces capturées, durée, résultat et export PGN.
 
-Le jeu local fonctionne sans télécharger de dépendance. Ouvrez le dossier avec un petit serveur web local, par exemple :
+> **Salon public :** une seule partie peut être jouée à la fois. Les coups et le chat sont visibles par les spectateurs ; évitez d’y partager des informations personnelles. Les parties privées par invitation ne sont visibles que par leurs joueurs.
+
+## Lancer en local
+
+Le jeu local ne demande aucune installation. Depuis la racine du dépôt, lancez un petit serveur statique :
 
 ```sh
 python3 -m http.server 8000
 ```
 
-Puis ouvrez <http://localhost:8000>. Le mode local fonctionne sur le même appareil. Pour jouer à distance, les joueurs doivent avoir accès à Internet : PeerJS est chargé à la demande depuis esm.sh et utilise son service public de signalisation pour établir une connexion directe entre navigateurs. Le salon public partagé permet de trouver un adversaire sans compte ni code ; il ne prend en charge qu’une partie publique à la fois. Les visiteurs peuvent la regarder et participer au chat public. Les invitations privées par code restent disponibles, avec un chat limité aux joueurs. N’envoyez pas d’informations personnelles dans le chat public. La connexion peut nécessiter un relais fourni par PeerJS si le réseau empêche une connexion directe.
+Ouvrez ensuite <http://localhost:8000>. Le jeu en ligne et PeerJS demandent une connexion Internet.
 
-## Fonctionnalités
+## Publier avec GitHub Pages
 
-- Règles d’échecs : coups légaux, échec, mat, pat, roque, prise en passant, promotion et nulles.
-- Indication des déplacements possibles et explication des coups impossibles, notamment lorsque le roi doit d’abord être protégé.
-- Parties locales ou en ligne PeerJS, avec recherche d’adversaire et invitation privée par code.
-- Partie publique observable en direct, avec historique synchronisé et chat commun aux joueurs et spectateurs.
-- Historique des coups en notation algébrique, pièces capturées, annulation locale et copie du PGN.
-- Bilan avec durée, nombre de coups et résultat de la partie.
+Le dépôt contient le workflow de déploiement. Dans **Settings → Pages**, choisissez **GitHub Actions** comme source ; les publications sur `main` déclenchent ensuite le déploiement.
 
-Les parties ne sont pas sauvegardées sur un serveur.
+## Crédits des pièces
+
+Les pièces SVG **Cburnett** sont créées par **Colin M. L. Burnett** et proviennent du dossier [`public/piece/cburnett`](https://github.com/lichess-org/lila/tree/e3d5db6a1e911daca10dcb10c9cd7deeaf802ee1/public/piece/cburnett) du projet [Lichess Lila](https://github.com/lichess-org/lila). Selon le fichier [`COPYING.md`](https://github.com/lichess-org/lila/blob/e3d5db6a1e911daca10dcb10c9cd7deeaf802ee1/COPYING.md) de Lila, ce jeu de pièces est distribué sous **GNU GPL v2 ou ultérieure**. Une copie de la licence est fournie dans [`third-party-licenses/GPL-2.0.txt`](third-party-licenses/GPL-2.0.txt).
+
+## Technologies
+
+HTML, CSS et JavaScript sans étape de compilation. Les parties en ligne utilisent PeerJS pour la signalisation et une connexion directe entre navigateurs ; aucun serveur de jeu personnel n’est à héberger.
